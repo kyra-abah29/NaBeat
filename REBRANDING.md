@@ -159,5 +159,5 @@ NaBeat adalah turunan Sonara. Sesuai **GPL-3.0**:
 | Tema & warna | ✅ |
 | Ikon launcher | ✅ digenerate |
 | Simbol JNI ↔ method Kotlin | ✅ 10/10 cocok |
-| Kompilasi Kotlin lokal | ⏳ lihat hasil build |
-| Build APK | ⏳ lewat GitHub Actions |
+| Kompilasi Kotlin (CI) | ✅ lolos |
+| Build APK | ✅ sukses — 6.4 MB, `libnabeat_core.so` terpaket |
