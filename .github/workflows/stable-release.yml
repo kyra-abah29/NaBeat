@@ -1,0 +1,249 @@
+name: Stable Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build & Publish Stable Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout Source Code Recursively
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-cleanup: on-success
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Set up Rust Toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi
+
+      - name: Build NaBeat Native Core (Rust)
+        run: |
+          cargo test --manifest-path nabeat-core/Cargo.toml
+          NDK_HOME="${ANDROID_NDK_LATEST_HOME:-$(find "$ANDROID_HOME/ndk" -maxdepth 1 -mindepth 1 | sort -V | tail -n 1)}"
+          NDK_BIN="$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$NDK_BIN/aarch64-linux-android26-clang" \
+            CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384" \
+            cargo build --manifest-path nabeat-core/Cargo.toml --release --target aarch64-linux-android
+          CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_LINKER="$NDK_BIN/armv7a-linux-androideabi26-clang" \
+            cargo build --manifest-path nabeat-core/Cargo.toml --release --target armv7-linux-androideabi
+          mkdir -p app/src/main/jniLibs/arm64-v8a app/src/main/jniLibs/armeabi-v7a
+          cp nabeat-core/target/aarch64-linux-android/release/libnabeat_core.so app/src/main/jniLibs/arm64-v8a/libnabeat_core.so
+          cp nabeat-core/target/armv7-linux-androideabi/release/libnabeat_core.so app/src/main/jniLibs/armeabi-v7a/libnabeat_core.so
+
+      - name: Validate Release Tag and Version
+        id: validate_version
+        run: |
+          TAG="${{ github.ref_name }}"
+          echo "Processing tag: $TAG"
+
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Tag '$TAG' does not follow Semantic Versioning (vMAJOR.MINOR.PATCH)!"
+            exit 1
+          fi
+
+          TAG_VERSION="${TAG#v}"
+          
+          GRADLE_VERSION=$(grep -E '^\s*rega\.versionName\s*=' rega.properties | cut -d'=' -f2 | tr -d ' ' || echo "")
+          GRADLE_CODE=$(grep -E '^\s*rega\.versionCode\s*=' rega.properties | cut -d'=' -f2 | tr -d ' ' || echo "")
+
+          if [ -z "$GRADLE_VERSION" ]; then
+            GRADLE_VERSION=$(grep -m1 -oP '^\s*versionName\s*=\s*"\K[^"]+' app/build.gradle.kts || echo "")
+            GRADLE_CODE=$(grep -m1 -oP '^\s*versionCode\s*=\s*\K\d+' app/build.gradle.kts || echo "")
+          fi
+
+          echo "Tag Version: $TAG_VERSION"
+          echo "Configured Version: $GRADLE_VERSION (code: $GRADLE_CODE)"
+
+          if [ "$TAG_VERSION" != "$GRADLE_VERSION" ]; then
+            echo "::error::Release tag '$TAG_VERSION' does not match configured app version '$GRADLE_VERSION'!"
+            exit 1
+          fi
+
+          echo "tag_version=$TAG_VERSION" >> $GITHUB_OUTPUT
+          echo "version_code=$GRADLE_CODE" >> $GITHUB_OUTPUT
+
+      - name: Validate Monotonically Increasing Version Code
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          CURRENT_CODE="${{ steps.validate_version.outputs.version_code }}"
+          echo "Current versionCode: $CURRENT_CODE"
+
+          PREV_TAG=$(git describe --tags --abbrev=0 "${{ github.ref_name }}^" 2>/dev/null || echo "")
+          if [ -n "$PREV_TAG" ]; then
+            echo "Previous release tag found: $PREV_TAG"
+            PREV_CODE=$(git show "$PREV_TAG:rega.properties" 2>/dev/null | grep -E '^\s*rega\.versionCode\s*=' | cut -d'=' -f2 | tr -d ' ' || echo "")
+            if [ -z "$PREV_CODE" ]; then
+              PREV_CODE=$(git show "$PREV_TAG:app/build.gradle.kts" 2>/dev/null | grep -m1 -oP '^\s*versionCode\s*=\s*\K\d+' || echo "")
+            fi
+
+            if [ -n "$PREV_CODE" ]; then
+              echo "Previous versionCode was: $PREV_CODE"
+              if [ "$CURRENT_CODE" -le "$PREV_CODE" ]; then
+                echo "::error::versionCode ($CURRENT_CODE) must be strictly greater than previous release ($PREV_CODE)!"
+                exit 1
+              fi
+            fi
+          fi
+
+      - name: Setup Release Keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::Secret ANDROID_KEYSTORE_BASE64 is missing! Stable builds cannot be published unsigned."
+            exit 1
+          fi
+          mkdir -p app/keystore
+          echo "$KEYSTORE_BASE64" | base64 -d > app/keystore/release.keystore
+
+      - name: Build FOSS Release APK
+        env:
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
+          LASTFM_SECRET: ${{ secrets.LASTFM_SECRET }}
+        run: |
+          ./gradlew --console=plain assembleFossRelease --warning-mode summary
+
+      - name: Prepare and Verify Signed APK
+        run: |
+          RELEASE_DIR="app/build/outputs/apk/foss/release"
+
+          echo "Locating apksigner executable..."
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name "apksigner" | sort -V | tail -n 1)
+          if [ -z "$APKSIGNER" ] || [ ! -x "$APKSIGNER" ]; then
+            echo "::error::apksigner executable not found in Android SDK Build Tools! Cannot verify release signing."
+            exit 1
+          fi
+          echo "Using apksigner: $APKSIGNER"
+
+          echo "Searching for signed release APKs in $RELEASE_DIR..."
+          CANDIDATES=()
+          while IFS= read -r file; do
+            [ -n "$file" ] && CANDIDATES+=("$file")
+          done < <(find "$RELEASE_DIR" -maxdepth 1 -name "*.apk" ! -name "*unsigned*" ! -name "*-unaligned*")
+
+          if [ "${#CANDIDATES[@]}" -eq 0 ]; then
+            echo "::error::No signed APK found in $RELEASE_DIR. Only unsigned APKs or empty directory present."
+            ls -la "$RELEASE_DIR" || true
+            exit 1
+          fi
+
+          if [ "${#CANDIDATES[@]}" -gt 1 ]; then
+            echo "::error::Ambiguous build output: multiple signed APK candidates found in $RELEASE_DIR:"
+            printf ' - %s\n' "${CANDIDATES[@]}"
+            exit 1
+          fi
+
+          BUILT_APK="${CANDIDATES[0]}"
+          echo "Signed candidate APK identified: $BUILT_APK"
+
+          if [[ "$BUILT_APK" == *"unsigned"* ]]; then
+            echo "::error::Attempted to stage unsigned APK: $BUILT_APK"
+            exit 1
+          fi
+
+          cp "$BUILT_APK" NaBeat.apk
+          echo "Output artifact staged: NaBeat.apk"
+
+          echo "Running signature verification..."
+          VERIFY_OUTPUT=$("$APKSIGNER" verify --verbose --print-certs NaBeat.apk 2>&1)
+          VERIFY_STATUS=$?
+          echo "$VERIFY_OUTPUT"
+
+          if [ $VERIFY_STATUS -ne 0 ]; then
+            echo "::error::apksigner signature verification failed for NaBeat.apk!"
+            exit 1
+          fi
+
+          EXPECTED_CERT_SHA256="${{ secrets.EXPECTED_SIGNING_CERT_SHA256 }}"
+          if [ -z "$EXPECTED_CERT_SHA256" ]; then
+            echo "::error::Secret EXPECTED_SIGNING_CERT_SHA256 is missing! Production signing cannot be verified."
+            exit 1
+          fi
+          ACTUAL_CERT_SHA256=$(echo "$VERIFY_OUTPUT" | grep -i "SHA-256 digest:" | head -n 1 | awk '{print $NF}' | tr -d ' ' | tr '[:upper:]' '[:lower:]')
+          CLEAN_EXPECTED=$(echo "$EXPECTED_CERT_SHA256" | tr -d ':' | tr -d ' ' | tr '[:upper:]' '[:lower:]')
+          CLEAN_ACTUAL=$(echo "$ACTUAL_CERT_SHA256" | tr -d ':')
+          if [ -n "$CLEAN_EXPECTED" ] && [ "$CLEAN_ACTUAL" != "$CLEAN_EXPECTED" ]; then
+            echo "::error::Signing certificate fingerprint mismatch!"
+            exit 1
+          fi
+          echo "Certificate fingerprint matched expected fingerprint."
+
+          echo "APK signature successfully validated."
+
+      - name: Generate and Validate Checksums
+        run: |
+          sha256sum NaBeat.apk > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt || {
+            echo "::error::SHA256SUMS.txt verification failed against NaBeat.apk!"
+            exit 1
+          }
+          echo "SHA-256 Checksum verified:"
+          cat SHA256SUMS.txt
+
+      - name: Extract Release Notes from Changelog
+        run: |
+          chmod +x .github/scripts/parse_changelog.sh || true
+          VERSION="${{ steps.validate_version.outputs.tag_version }}"
+
+          if [ -f .github/scripts/parse_changelog.sh ] && bash .github/scripts/parse_changelog.sh "$VERSION" changelog.md > release_notes.md; then
+            echo "Release notes successfully extracted for version $VERSION."
+          else
+            echo "Changelog entry for $VERSION not found. Falling back to git log."
+            {
+              echo "## What's Changed in NaBeat $VERSION"
+              echo ""
+              git log "$(git describe --tags --abbrev=0 "${{ github.ref_name }}^" 2>/dev/null || echo "HEAD~10")..HEAD" \
+                --pretty=format:"- %s" --no-merges | head -20 || echo "- Initial stable release of NaBeat"
+            } > release_notes.md
+          fi
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ github.ref_name }}"
+          VERSION="${{ steps.validate_version.outputs.tag_version }}"
+
+          gh release create "$TAG" \
+            --title "NaBeat $VERSION" \
+            --notes-file release_notes.md \
+            --latest \
+            NaBeat.apk \
+            SHA256SUMS.txt
+
+      - name: Cleanup Keystore from Runner
+        if: always()
+        run: |
+          rm -f app/keystore/release.keystore
