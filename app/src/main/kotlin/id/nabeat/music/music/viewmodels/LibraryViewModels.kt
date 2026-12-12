@@ -70,6 +70,7 @@ import kotlinx.coroutines.launch
 import java.time.Duration
 import java.time.LocalDateTime
 import javax.inject.Inject
+import id.nabeat.music.innertube.models.PlaylistItem
 
 @HiltViewModel
 class LibrarySongsViewModel
@@ -462,11 +463,11 @@ constructor(
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     // SE "Episodes for Later" playlist fetched from YT Music (like AccountScreen)
-    private val _sePlaylist = MutableStateFlow<id.nabeat.music.innertube.models.PlaylistItem?>(null)
+    private val _sePlaylist = MutableStateFlow<PlaylistItem?>(null)
     val sePlaylist = _sePlaylist.asStateFlow()
 
     // RDPN "New Episodes" playlist fetched from YouTube Music (real thumbnail + episode count)
-    private val _rdpnPlaylist = MutableStateFlow<id.nabeat.music.innertube.models.PlaylistItem?>(null)
+    private val _rdpnPlaylist = MutableStateFlow<PlaylistItem?>(null)
     val rdpnPlaylist = _rdpnPlaylist.asStateFlow()
 
     // Podcast host channels fetched from YT Music library/podcast_channels
@@ -526,7 +527,7 @@ constructor(
     private suspend fun fetchSePlaylist() {
         YouTube.library("FEmusic_liked_playlists").completed().onSuccess {
             _sePlaylist.value = it.items
-                .filterIsInstance<id.nabeat.music.innertube.models.PlaylistItem>()
+                .filterIsInstance<PlaylistItem>()
                 .find { it.id == "SE" }
         }.onFailure {
             timber.log.Timber.e(it, "[PODCAST] Failed to fetch SE playlist")

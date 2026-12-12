@@ -10,6 +10,7 @@ import id.nabeat.music.innertube.models.PlaylistItem
 import id.nabeat.music.innertube.models.PodcastItem
 import id.nabeat.music.innertube.models.SongItem
 import id.nabeat.music.innertube.models.YTItem
+import id.nabeat.music.innertube.models.Album
 
 @Entity(tableName = "speed_dial_item")
 data class SpeedDialItem(
@@ -33,7 +34,7 @@ data class SpeedDialItem(
                 artists = subtitle?.split(", ")?.mapIndexed { index, name ->
                     Artist(name = name, id = subtitleIds?.split(", ")?.getOrNull(index))
                 } ?: emptyList(),
-                album = if (albumId != null && albumName != null) id.nabeat.music.innertube.models.Album(name = albumName, id = albumId) else null,
+                album = if (albumId != null && albumName != null) Album(name = albumName, id = albumId) else null,
                 thumbnail = thumbnailUrl ?: "",
                 explicit = explicit
             )

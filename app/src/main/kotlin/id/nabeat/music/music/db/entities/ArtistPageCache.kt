@@ -12,6 +12,10 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import id.nabeat.music.innertube.models.Album
+import id.nabeat.music.innertube.models.Artist
+import id.nabeat.music.innertube.models.BrowseEndpoint
+import id.nabeat.music.innertube.pages.ArtistPage
 
 private val json = Json {
     ignoreUnknownKeys = true
@@ -130,7 +134,7 @@ fun serializeArtistPage(
     subscriberCountText: String?,
     monthlyListenerCount: String?,
     isSubscribed: Boolean,
-    artist: id.nabeat.music.innertube.models.ArtistItem? = null,
+    artist: ArtistItem? = null,
 ): String {
     val cached = CachedArtistPage(
         artist = artist?.let { CachedArtistItem(it.id, it.title, it.thumbnail, it.channelId, it.isProfile) },
@@ -154,10 +158,10 @@ fun deserializeArtistPage(jsonString: String): CachedArtistPage {
     return json.decodeFromString(jsonString)
 }
 
-fun CachedArtistPage.toArtistPage(): id.nabeat.music.innertube.pages.ArtistPage {
-    return id.nabeat.music.innertube.pages.ArtistPage(
+fun CachedArtistPage.toArtistPage(): ArtistPage {
+    return ArtistPage(
         artist = artist?.let { cached ->
-            id.nabeat.music.innertube.models.ArtistItem(
+            ArtistItem(
                 id = cached.id,
                 title = cached.title,
                 thumbnail = cached.thumbnail,
@@ -167,7 +171,7 @@ fun CachedArtistPage.toArtistPage(): id.nabeat.music.innertube.pages.ArtistPage 
                 radioEndpoint = null,
                 isProfile = cached.isProfile,
             )
-        } ?: id.nabeat.music.innertube.models.ArtistItem(
+        } ?: ArtistItem(
             id = "",
             title = "",
             thumbnail = null,
@@ -179,7 +183,7 @@ fun CachedArtistPage.toArtistPage(): id.nabeat.music.innertube.pages.ArtistPage 
                 title = section.title,
                 items = section.items.map { it.toYTItem() },
                 moreEndpoint = section.moreBrowseId?.let { browseId ->
-                    id.nabeat.music.innertube.models.BrowseEndpoint(
+                    BrowseEndpoint(
                         browseId = browseId,
                         params = section.moreParams,
                     )
@@ -200,8 +204,8 @@ private fun CachedItem.toYTItem(): YTItem {
             title = title,
             thumbnail = thumbnail,
             explicit = explicit,
-            artists = artists.map { id.nabeat.music.innertube.models.Artist(it.name, it.id) },
-            album = album?.let { id.nabeat.music.innertube.models.Album(it.name, it.id) },
+            artists = artists.map { Artist(it.name, it.id) },
+            album = album?.let { Album(it.name, it.id) },
             duration = duration,
             setVideoId = videoId,
         )
@@ -212,14 +216,14 @@ private fun CachedItem.toYTItem(): YTItem {
             title = title,
             thumbnail = thumbnail,
             explicit = explicit,
-            artists = artists.map { id.nabeat.music.innertube.models.Artist(it.name, it.id) }.ifEmpty { null },
+            artists = artists.map { Artist(it.name, it.id) }.ifEmpty { null },
             year = year,
         )
         is CachedItem.Playlist -> PlaylistItem(
             id = id,
             title = title,
             thumbnail = thumbnail.takeIf { it.isNotBlank() },
-            author = author?.let { id.nabeat.music.innertube.models.Artist(it.name, it.id) },
+            author = author?.let { Artist(it.name, it.id) },
             songCountText = songCountText,
             playEndpoint = null,
             shuffleEndpoint = null,
@@ -239,7 +243,7 @@ private fun CachedItem.toYTItem(): YTItem {
             id = id,
             title = title,
             thumbnail = thumbnail.takeIf { it.isNotBlank() },
-            author = author?.let { id.nabeat.music.innertube.models.Artist(it.name, it.id) },
+            author = author?.let { Artist(it.name, it.id) },
             episodeCountText = episodeCountText,
             playEndpoint = null,
             shuffleEndpoint = null,
@@ -250,8 +254,8 @@ private fun CachedItem.toYTItem(): YTItem {
             title = title,
             thumbnail = thumbnail,
             explicit = explicit,
-            author = author?.let { id.nabeat.music.innertube.models.Artist(it.name, it.id) },
-            podcast = album?.let { id.nabeat.music.innertube.models.Album(it.name, it.id) },
+            author = author?.let { Artist(it.name, it.id) },
+            podcast = album?.let { Album(it.name, it.id) },
             duration = duration,
             endpoint = null,
         )

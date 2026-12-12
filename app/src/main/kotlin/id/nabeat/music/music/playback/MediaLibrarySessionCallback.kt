@@ -72,6 +72,7 @@ import id.nabeat.music.music.ui.screens.settings.AndroidAutoSection
 import id.nabeat.music.music.ui.screens.settings.deserializeSections
 import id.nabeat.music.music.ui.screens.settings.serializeSections
 import kotlinx.coroutines.withContext
+import id.nabeat.music.innertube.pages.HomePage
 
 class MediaLibrarySessionCallback
 @Inject
@@ -255,7 +256,7 @@ constructor(
                             emptyList()
                         } else {
                             try {
-                                val allSections = mutableListOf<id.nabeat.music.innertube.pages.HomePage.Section>()
+                                val allSections = mutableListOf<HomePage.Section>()
                                 var continuation: String? = null
                                 val maxPages = 4
 

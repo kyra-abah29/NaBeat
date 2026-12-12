@@ -15,6 +15,8 @@ import id.nabeat.music.music.ui.utils.resize
 import id.nabeat.music.music.utils.ArtistNameAliases
 import java.io.Serializable
 import java.time.LocalDateTime
+import id.nabeat.music.innertube.models.Album
+import id.nabeat.music.innertube.models.Artist
 
 @Immutable
 data class MediaMetadata(
@@ -71,8 +73,8 @@ data class MediaMetadata(
     fun toYTItem() = SongItem(
         id = id,
         title = title,
-        artists = artists.map { id.nabeat.music.innertube.models.Artist(name = it.name, id = it.id) },
-        album = album?.let { id.nabeat.music.innertube.models.Album(name = it.title, id = it.id) },
+        artists = artists.map { Artist(name = it.name, id = it.id) },
+        album = album?.let { Album(name = it.title, id = it.id) },
         duration = duration,
         musicVideoType = musicVideoType,
         thumbnail = thumbnailUrl ?: "",

@@ -174,7 +174,7 @@ class OnlinePlaylistViewModel @Inject constructor(
                     id = song.song.id,
                     title = song.song.title,
                     artists = song.artists.map { Artist(it.id, it.name) },
-                    album = song.album?.let { id.nabeat.music.innertube.models.Album(it.id, it.title) },
+                    album = song.album?.let { Album(it.id, it.title) },
                     duration = song.song.duration,
                     thumbnail = song.song.thumbnailUrl ?: "",
                     explicit = song.song.explicit,

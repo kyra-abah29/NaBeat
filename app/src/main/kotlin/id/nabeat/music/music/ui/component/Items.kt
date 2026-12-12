@@ -141,6 +141,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 import kotlin.jvm.JvmName
+import id.nabeat.music.innertube.models.Artist
 
 const val ActiveBoxAlpha = 0.6f
 
@@ -176,7 +177,7 @@ fun ClickableArtistText(
 @JvmName("ClickableArtistTextInnerTube")
 @Composable
 fun ClickableArtistText(
-    artists: List<id.nabeat.music.innertube.models.Artist>,
+    artists: List<Artist>,
     modifier: Modifier = Modifier,
     style: TextStyle = MaterialTheme.typography.bodySmall,
     maxLines: Int = 1,

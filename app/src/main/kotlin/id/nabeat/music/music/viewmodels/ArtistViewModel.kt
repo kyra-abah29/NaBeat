@@ -54,6 +54,7 @@ import kotlinx.coroutines.withContext
 import timber.log.Timber
 import javax.inject.Inject
 import id.nabeat.music.music.extensions.filterVideoSongs as filterVideoSongsLocal
+import id.nabeat.music.innertube.models.Artist
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -155,7 +156,7 @@ class ArtistViewModel @Inject constructor(
                         emptyMap()
                     }
 
-                    fun id.nabeat.music.innertube.models.Artist.resolve() =
+                    fun Artist.resolve() =
                         if (id == null) resolvedIdMap[name]?.let { copy(id = it) } ?: this else this
 
                     // Resolve artist IDs and fetch durations from more endpoint
